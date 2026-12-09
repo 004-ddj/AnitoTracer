@@ -18,6 +18,43 @@ bool AudioManager::GroupsReady(std::string_view action) const {
     return true;
 }
 
+bool AudioManager::CreateBus(int id, const std::string& name, int parent, bool defaultSpatial) {
+    if (!EngineReady("Create bus")) return false;
+    
+    if (m_AudioBuses.find(id) != m_AudioBuses.end()) {
+        std::cerr << "Create bus failed: ID already exists." << std::endl;
+        return false;
+    }
+
+    auto it = m_AudioBuses.find(parent);
+    if (it == m_AudioBuses.end() && parent != NoId) {
+        std::cerr << "Create bus failed: parent buses must be created before children buses." << std::endl;
+        return false;
+    }
+
+    ma_sound_group* parentGroup = nullptr;
+
+    if (parent != NoId)
+        parentGroup = &it->second->soundGroup;
+
+    auto bus = std::make_unique<AudioBus>();
+
+    bus->id = id;
+    bus->name = name;
+    bus->parent = parent;
+    bus->defaultSpatial = defaultSpatial;
+    ma_result result = ma_sound_group_init(&m_AudioEngine, 0, parentGroup, &bus->soundGroup);
+
+    if (result != MA_SUCCESS) {
+        std::cerr << "Create bus failed: could not initialize sound group." << std::endl;
+        return false;
+    }
+
+    m_AudioBuses.emplace(id, std::move(bus));
+    return true;
+}
+
+
 ma_sound* AudioManager::FindSound(uint64_t soundID, std::string_view action) {
     if (!GroupsReady(action)) return nullptr;
 
@@ -64,6 +101,15 @@ ma_sound_group* AudioManager::GetGroup(AudioGroupType groupType) {
     }
     
     return nullptr;
+}
+
+ma_sound_group* AudioManager::GetBusGroup(int busId) {
+    auto it = m_AudioBuses.find(busId);
+    if (it == m_AudioBuses.end()) {
+        return nullptr;
+    }
+
+    return &it->second->soundGroup;
 }
 
 ma_uint32 AudioManager::GetSoundFlag(AudioGroupType groupType) {

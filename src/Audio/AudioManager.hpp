@@ -25,6 +25,22 @@ public:
         SFX = 1
     };
 
+    static constexpr int BGMId = 0;
+    static constexpr int SFXId = 1;
+    static constexpr int MasterId = 2;
+    static constexpr int NoId = -1;
+
+    struct AudioBus {
+        int id = -1;
+        std::string name = "";
+        int parent = NoId;
+        float volume = 100.0f;
+        bool mute = false;
+        bool solo = false;
+        bool defaultSpatial = false;
+        ma_sound_group soundGroup;
+    };
+
     // Returns a pointer to the cached clip, or loads it if not present
     AudioClip* LoadClip(const std::string& filepath);
 
@@ -99,25 +115,13 @@ private:
             std::cerr << "Failed to initialize audio engine." << std::endl;
         } else {
             m_AudioEngineInitialized = true;
-            ma_result masterResult = ma_sound_group_init(&m_AudioEngine, 0, nullptr, &m_MasterGroup);
-
-            if (masterResult != MA_SUCCESS) {
-                std::cerr << "Failed to initialize master audio group." << std::endl;
-            } else {
-                m_MasterGroupInitialized = true;
-
-                ma_result bgmResult = ma_sound_group_init(&m_AudioEngine, 0, &m_MasterGroup, &m_BgmGroup);
-                if (bgmResult != MA_SUCCESS) {
+            if (CreateBus(MasterId, "Master", NoId, false)) {
+                if (!CreateBus(BGMId, "BGM", MasterId, GetDefaultSpatialization(AudioGroupType::BGM))) {
                     std::cerr << "Failed to initialize BGM group." << std::endl;
-                } else {
-                    m_BgmGroupInitialized = true;
                 }
 
-                ma_result sfxResult = ma_sound_group_init(&m_AudioEngine, 0, &m_MasterGroup, &m_SfxGroup);
-                if (sfxResult != MA_SUCCESS) {
+                if (!CreateBus(SFXId, "SFX", MasterId, GetDefaultSpatialization(AudioGroupType::SFX))) {
                     std::cerr << "Failed to initialize SFX group." << std::endl;
-                } else {
-                    m_SfxGroupInitialized = true;
                 }
 
                 ma_uint32 channels = ma_engine_get_channels(&m_AudioEngine);
@@ -137,12 +141,15 @@ private:
                     verblib_set_damping(&m_SfxReverb.reverb, 0.2f);
                     verblib_set_width(&m_SfxReverb.reverb, 1.0f);
 
-                    if (m_SfxGroupInitialized) {
-                        ma_result reverbToMaster = ma_node_attach_output_bus(&m_SfxReverb, 0, &m_MasterGroup, 0);
+                    ma_sound_group* masterGroup = GetBusGroup(MasterId);
+                    ma_sound_group* sfxGroup = GetBusGroup(SFXId);
+
+                    if (masterGroup != nullptr && sfxGroup != nullptr) {
+                        ma_result reverbToMaster = ma_node_attach_output_bus(&m_SfxReverb, 0, masterGroup, 0);
                         if (reverbToMaster != MA_SUCCESS) {
                             std::cerr << "Failed to attach reverb to Master." << std::endl;
                         } else {
-                            ma_result sfxToReverb = ma_node_attach_output_bus(&m_SfxGroup, 0, &m_SfxReverb, 0);
+                            ma_result sfxToReverb = ma_node_attach_output_bus(sfxGroup, 0, &m_SfxReverb, 0);
                             if (sfxToReverb != MA_SUCCESS) {
                                 std::cerr << "Failed to attach SFX to reverb." << std::endl;
                             }
@@ -151,6 +158,8 @@ private:
                         std::cerr << "SFX group not initialized; reverb wiring skipped." << std::endl;
                     }
                 }
+            } else {
+                std::cerr << "Failed to initialize master audio group." << std::endl;
             }
         }
     }
@@ -220,6 +229,10 @@ private:
     std::unordered_map<uint64_t, uint64_t> m_FadingOutSounds;
     std::vector<MusicEntry> m_MusicStack;
 
+    // modify once working
+    int m_NextBusId = 3;
+    std::unordered_map<int, std::unique_ptr<AudioBus>> m_AudioBuses;
+
     uint64_t m_CurrentSoundID = 0;
     AudioClip* m_CurrentAudioClip = nullptr;
 
@@ -228,9 +241,11 @@ private:
     // Engine, groups, & sound checks
     bool EngineReady(std::string_view action) const;
     bool GroupsReady(std::string_view action) const;
+    bool CreateBus(int id, const std::string& name, int parent, bool defaultSpatial);
     ma_sound* FindSound(uint64_t soundID, std::string_view action);
 
     ma_sound_group* GetGroup(AudioGroupType groupType);
+    ma_sound_group* GetBusGroup(int busId);
     ma_uint32 GetSoundFlag(AudioGroupType groupType);
 
     glm::vec3 m_ListenerPosition = glm::vec3(0.0f, 0.0f, 0.0f);
