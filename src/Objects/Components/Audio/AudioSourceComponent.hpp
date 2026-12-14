@@ -6,7 +6,6 @@
 #include "Types/UpdateTrigger.hpp"
 #include "HierarchyObject.hpp"
 #include "AudioClip.hpp"
-#include "AssignableEvent/MethodRegistry.hpp"
 #include "ScriptApiRegistry.hpp"
 
 class AudioSourceComponent : public ComponentBase, public gbe::ITrigger<UpdateTrigger> {
@@ -43,8 +42,8 @@ public:
     void PlayDetached();
 
     // Sound Groups Setters / Getters
-    void SetSoundGroup(AudioManager::AudioGroupType soundGroupType);
-    AudioManager::AudioGroupType GetSoundGroup() const { return m_soundGroupType; }
+    void SetSoundGroup(int soundGroupType);
+    int GetSoundGroup() const { return m_soundGroupType; }
 
     // Source Settings Setters / Getters
     void SetVolume(float soundVolume);
@@ -74,7 +73,7 @@ private:
 
     GBE_SERIALIZE_FIELD(m_audioClip);
 
-    AudioManager::AudioGroupType m_soundGroupType = AudioManager::AudioGroupType::SFX;
+    int m_soundGroupType = AudioManager::SFXId;
     GBE_SERIALIZE_FIELD(m_soundGroupType);
 
     float m_soundVolume = 100.0f;

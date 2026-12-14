@@ -3,7 +3,6 @@
 #include "IComponentUI.hpp"
 #include "../../../../Objects/Components/Audio/AudioSourceComponent.hpp"
 #include "../../../PropertyDrawers/asset_drawer.hpp"
-#include "../../../PropertyDrawers/audio_drawer.hpp"
 #include <imgui.h>
 
 class AudioSourceUI : public IComponentUI {
@@ -12,20 +11,43 @@ public:
         auto* audioComponent = static_cast<AudioSourceComponent*>(component);
         auto& clipReference = audioComponent->GetAudioClipRef();
 
-        if (!ImGui::CollapsingHeader("Audio Source Component", ImGuiTreeNodeFlags_DefaultOpen))
-            return;
+        if (!ImGui::CollapsingHeader("Audio Source Component", ImGuiTreeNodeFlags_DefaultOpen)) return;
 
         gbe::PropertyDrawer<gbe::AssetRef<AudioClip>>::Draw("Audio Clip", clipReference);
 
-        if (ImGui::Button("Play"))
-            audioComponent->Play();
+        if (ImGui::Button("Play")) audioComponent->Play();
 
-        if (ImGui::Button("Stop"))
-            audioComponent->Stop();
+        if (ImGui::Button("Stop")) audioComponent->Stop();
 
-        AudioManager::AudioGroupType groupType = audioComponent->GetSoundGroup();
-        if (gbe::PropertyDrawer<AudioManager::AudioGroupType>::Draw("Source Type", groupType))
-            audioComponent->SetSoundGroup(static_cast<AudioManager::AudioGroupType>(groupType));
+        auto buses = AudioManager::GetInstance().GetAudioBuses();
+        int currentBusId = audioComponent->GetSoundGroup();
+        int selectedBusIndex = -1;
+        for (int i = 0; i < static_cast<int>(buses.size()); ++i) {
+            if (buses[i].first == currentBusId) {
+                selectedBusIndex = i;
+                break;
+            }
+        }
+
+        bool missingBus = selectedBusIndex == -1;
+        std::vector<std::string> busNames;
+        if (missingBus) busNames.emplace_back("(missing)");
+        for (const auto& [id, name] : buses) busNames.push_back(name);
+
+        std::vector<const char*> busItems;
+        for (const auto& name : busNames) busItems.push_back(name.c_str());
+
+        int selectedIndex = missingBus ? 0 : selectedBusIndex;
+
+        if (ImGui::Combo("Sound Group", &selectedIndex, busItems.data(), static_cast<int>(busItems.size()))) {
+            if (missingBus) {
+                if (selectedIndex > 0) {
+                    audioComponent->SetSoundGroup(buses[selectedIndex - 1].first);
+                }
+            } else {
+                audioComponent->SetSoundGroup(buses[selectedIndex].first);
+            }
+        }
 
         float volume = audioComponent->GetVolume();
         if (ImGui::SliderFloat("Volume", &volume, AudioManager::MinVolume, AudioManager::MaxVolume, "%.0f%%", 

@@ -64,9 +64,9 @@ void AudioSourceComponent::Stop() {
     m_soundID = 0;
 }
 
-void AudioSourceComponent::SetSoundGroup(AudioManager::AudioGroupType soundGroupType) { 
+void AudioSourceComponent::SetSoundGroup(int soundGroupType) { 
     m_soundGroupType = soundGroupType;
-    SetSpatialized(AudioManager::GetDefaultSpatialization(m_soundGroupType));
+    SetSpatialized(AudioManager::GetInstance().GetBusDefaultSpatialization(m_soundGroupType));
 }
 
 void AudioSourceComponent::SetVolume(float soundVolume) {

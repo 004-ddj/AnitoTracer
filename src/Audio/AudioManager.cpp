@@ -10,7 +10,7 @@ bool AudioManager::EngineReady(std::string_view action) const {
 bool AudioManager::GroupsReady(std::string_view action) const {
     if (!EngineReady(action)) return false;
 
-    if (!m_MasterGroupInitialized || !m_BgmGroupInitialized || !m_SfxGroupInitialized) {
+    if (m_AudioBuses.find(MasterId) == m_AudioBuses.end() || m_AudioBuses.find(BGMId) == m_AudioBuses.end() || m_AudioBuses.find(SFXId) == m_AudioBuses.end()) {
         std::cerr << action << " failed: one or more audio groups are not initialized." << std::endl;
         return false;        
     }
@@ -18,7 +18,7 @@ bool AudioManager::GroupsReady(std::string_view action) const {
     return true;
 }
 
-bool AudioManager::CreateBus(int id, const std::string& name, int parent, bool defaultSpatial) {
+bool AudioManager::CreateBus(int id, const std::string& name, int parent, bool defaultSpatial, bool stream) {
     if (!EngineReady("Create bus")) return false;
     
     if (m_AudioBuses.find(id) != m_AudioBuses.end()) {
@@ -43,6 +43,7 @@ bool AudioManager::CreateBus(int id, const std::string& name, int parent, bool d
     bus->name = name;
     bus->parent = parent;
     bus->defaultSpatial = defaultSpatial;
+    bus->stream = stream;
     ma_result result = ma_sound_group_init(&m_AudioEngine, 0, parentGroup, &bus->soundGroup);
 
     if (result != MA_SUCCESS) {
@@ -65,6 +66,93 @@ ma_sound* AudioManager::FindSound(uint64_t soundID, std::string_view action) {
     }
 
     return it->second.get();
+}
+
+std::vector<std::pair<int, std::string>> AudioManager::GetAudioBuses() const {
+    std::vector<std::pair<int, std::string>> busList;
+    for (const auto& [id, bus] : m_AudioBuses) {
+        if (!bus) continue;
+        if (id == MasterId) continue;
+
+        busList.emplace_back(id, bus->name);
+    }
+
+    std::sort(busList.begin(), busList.end(), [](const auto& a, const auto& b) {
+        return a.first < b.first;
+    });
+    
+    return busList;
+}
+
+void AudioManager::SetBusVolume(int busId, float volume) {
+    auto it = m_AudioBuses.find(busId); 
+    if (it == m_AudioBuses.end()) {
+        std::cerr << "Set Bus volume failed: audio bus not found. ID: " << busId << std::endl;
+        return;
+    }
+
+    AudioBus* bus = it->second.get();
+
+    volume = std::clamp(volume, MinVolume, MaxVolume);
+    bus->volume = volume;
+
+    // Set group volume; volume is expressed in percentage of 0 to 100
+    // ma_sound_group_set_volume(&bus->soundGroup, volume / 100.0f);
+    RefreshBusVolumes();    
+}
+
+float AudioManager::GetBusVolume(int busId) const {
+    auto it = m_AudioBuses.find(busId);
+    if (it == m_AudioBuses.end()) {
+        std::cerr << "Get Bus volume failed: audio bus not found. ID: " << busId << std::endl;
+        return 0.0f;
+    }
+
+    return it->second->volume; 
+}
+
+void AudioManager::SetBusMute(int busId, bool mute) {
+    auto it = m_AudioBuses.find(busId);
+    if (it == m_AudioBuses.end()) {
+        std::cerr << "Set Bus mute failed: audio bus not found. ID: " << busId << std::endl;
+        return;
+    }
+
+    it->second->mute = mute;
+
+    RefreshBusVolumes();
+}
+
+bool AudioManager::GetBusMute(int busId) const {
+    auto it = m_AudioBuses.find(busId);
+    if (it == m_AudioBuses.end()) {
+        std::cerr << "Get Bus mute failed: audio bus not found. ID: " << busId << std::endl;
+        return false;
+    }
+
+    return it->second->mute;
+}
+
+void AudioManager::SetBusSolo(int busId, bool solo) {
+    auto it = m_AudioBuses.find(busId);
+    if (it == m_AudioBuses.end()) {
+        std::cerr << "Set Bus solo failed: audio bus not found. ID: " << busId << std::endl;
+        return;
+    }
+
+    it->second->solo = solo;
+
+    RefreshBusVolumes();
+}
+
+bool AudioManager::GetBusSolo(int busId) const {
+    auto it = m_AudioBuses.find(busId);
+    if (it == m_AudioBuses.end()) {
+        std::cerr << "Get Bus solo failed: audio bus not found. ID: " << busId << std::endl;
+        return false;
+    }
+
+    return it->second->solo;
 }
 
 AudioClip* AudioManager::LoadClip(const std::string& filepath) {
@@ -95,9 +183,9 @@ void AudioManager::AudioSoundDeleter::operator()(ma_sound* sound) const {
 ma_sound_group* AudioManager::GetGroup(AudioGroupType groupType) {
     switch (groupType) {
         case AudioGroupType::BGM:
-            return &m_BgmGroup;
+            return GetBusGroup(BGMId);
         case AudioGroupType::SFX:
-            return &m_SfxGroup;
+            return GetBusGroup(SFXId);
     }
     
     return nullptr;
@@ -112,15 +200,27 @@ ma_sound_group* AudioManager::GetBusGroup(int busId) {
     return &it->second->soundGroup;
 }
 
-ma_uint32 AudioManager::GetSoundFlag(AudioGroupType groupType) {
-    switch (groupType) {
-        case AudioGroupType::BGM:
-            return MA_SOUND_FLAG_STREAM; // Stream BGM sound sources
-        case AudioGroupType::SFX:
-            return 0; // Load entire SFX sound sources
+ma_uint32 AudioManager::GetBusSoundFlag(int busId) const {
+    auto it = m_AudioBuses.find(busId);
+    if (it == m_AudioBuses.end()) {
+        return 0;
     }
 
-    return 0;
+    return it->second->stream ? MA_SOUND_FLAG_STREAM : 0;
+}
+
+bool AudioManager::GetBusDefaultSpatialization(int busId) const {
+    auto it = m_AudioBuses.find(busId);
+    if (it == m_AudioBuses.end()) {
+        return false;
+    }
+
+    return it->second->defaultSpatial;
+}
+
+// Stream BGM sound sources else load entire source
+ma_uint32 AudioManager::GetSoundFlag(AudioGroupType groupType) {
+    return GetBusSoundFlag(static_cast<int>(groupType));
 }
 
 bool AudioManager::GetDefaultSpatialization(AudioGroupType groupType) {
@@ -134,21 +234,76 @@ bool AudioManager::GetDefaultSpatialization(AudioGroupType groupType) {
     return true;
 } 
 
+void AudioManager::RefreshBusVolumes() {
+    bool anySolo = false;
+    for (const auto& [id, bus] : m_AudioBuses) {
+        if (bus && bus->solo) {
+            anySolo = true;
+            break;
+        }
+    }
+
+    for (auto& [id, bus] : m_AudioBuses) {
+        if (!bus) continue;
+
+        bool silent = bus->mute || (anySolo && !InSoloPath(id));
+        float effectiveVolume = silent ? 0.0f : bus->volume / 100.0f;
+
+        ma_sound_group_set_volume(&bus->soundGroup, effectiveVolume);
+    }
+}
+
+bool AudioManager::InSoloPath(int busId) const {
+    for (const auto& [id, bus] : m_AudioBuses) {
+        if (!bus || !bus->solo) continue;
+
+        if (id == busId) return true;
+
+        int parentId = bus->parent;
+        while (parentId != NoId) {
+            if (parentId == busId) return true;
+
+            auto parentIt = m_AudioBuses.find(parentId);
+            if (parentIt == m_AudioBuses.end() || !parentIt->second) break;
+
+            parentId = parentIt->second->parent;
+        }
+
+        parentId = busId;
+        while (parentId != NoId) {
+            if (parentId == id) return true;
+
+            auto parentIt = m_AudioBuses.find(parentId);
+            if (parentIt == m_AudioBuses.end() || !parentIt->second) break;
+
+            parentId = parentIt->second->parent;
+        }
+    }
+
+    return false;
+}
+
 uint64_t AudioManager::CreateClip(AudioClip* audioClip, AudioGroupType groupType) {
-    if (!GroupsReady("Create clip")) return 0;
+    return CreateClip(audioClip, static_cast<int>(groupType));
+
+}
+
+uint64_t AudioManager::CreateClip(AudioClip* audioClip, int busId) {
+    if (!EngineReady("Create clip")) return 0;
 
     if (!audioClip) {
         std::cerr << "Audio clip not found." << std::endl;
         return 0;
     }
 
-    ma_sound_group* group = GetGroup(groupType);
+    ma_sound_group* group = GetBusGroup(busId);
     if (!group) {
-        std::cerr << "Create clip failed: unknown audio group type." << std::endl;
+        std::cerr << "Create clip failed: audio bus not found." << std::endl;
         return 0;
     }
 
-    ma_uint32 soundFlag = GetSoundFlag(groupType);
+    ma_uint32 soundFlag = GetBusSoundFlag(busId);
+    bool defaultSpatial = GetBusDefaultSpatialization(busId);
 
     // Free detached sounds that finished playing; owned sounds are left to their owners
     for (auto it = m_DetachedSounds.begin(); it != m_DetachedSounds.end();) {
@@ -170,7 +325,7 @@ uint64_t AudioManager::CreateClip(AudioClip* audioClip, AudioGroupType groupType
     std::cout << "[Audio] CreateClip path='" << path.string() << "' exists=" << std::filesystem::exists(path)
         << " cwd='" << std::filesystem::current_path().string() << "' liveSounds=" << m_PlayingSounds.size()
         << " detached=" << m_DetachedSounds.size()
-        << " group=" << (groupType == AudioGroupType::BGM ? "BGM" : groupType == AudioGroupType::SFX ? "SFX" : "Unknown")
+        << " bus=" << m_AudioBuses.at(busId)->name
         << " flag=" << soundFlag
         << " engineVolume=" << ma_engine_get_volume(&m_AudioEngine)
         << " listeners=" << ma_engine_get_listener_count(&m_AudioEngine) << std::endl;
@@ -187,6 +342,8 @@ uint64_t AudioManager::CreateClip(AudioClip* audioClip, AudioGroupType groupType
         delete newSound;
         return 0;
     }
+
+    ma_sound_set_spatialization_enabled(newSound, defaultSpatial);
 
     // Register new sound in the map under a new ID
     uint64_t newID = m_NextSoundID++;
@@ -302,22 +459,11 @@ void AudioManager::PopMusic(uint64_t ownerID, uint64_t fadeLength) {
 }
 
 void AudioManager::SetMasterGroupVolume(float volume) {
-    if (!GroupsReady("Set master volume")) return;
-
-    ma_sound_group_set_volume(&m_MasterGroup, std::clamp(volume, MinVolume, MaxVolume) / 100);
+    SetBusVolume(MasterId, volume);
 }
 
 void AudioManager::SetAudioGroupVolume(AudioGroupType groupType, float volume) {
-    if (!GroupsReady("Set group volume")) return;
-
-    ma_sound_group* group = GetGroup(groupType);
-    if (!group) {
-        std::cerr << "Set group volume failed: unknown audio group type." << std::endl;
-        return;
-    }
-
-    // Set group volume; volume is expressed in percentage of 0 to 100
-    ma_sound_group_set_volume(group, std::clamp(volume, MinVolume, MaxVolume) / 100);
+    SetBusVolume(static_cast<int>(groupType), volume);
 }
 
 void AudioManager::ApplyVolumes(float masterVolume, float bgmVolume, float sfxVolume) {
