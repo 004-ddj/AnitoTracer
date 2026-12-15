@@ -52,6 +52,7 @@ bool AudioManager::CreateBus(int id, const std::string& name, int parent, bool d
     }
 
     m_AudioBuses.emplace(id, std::move(bus));
+    RefreshBusVolumes();
     return true;
 }
 
@@ -96,8 +97,6 @@ void AudioManager::SetBusVolume(int busId, float volume) {
     volume = std::clamp(volume, MinVolume, MaxVolume);
     bus->volume = volume;
 
-    // Set group volume; volume is expressed in percentage of 0 to 100
-    // ma_sound_group_set_volume(&bus->soundGroup, volume / 100.0f);
     RefreshBusVolumes();    
 }
 
@@ -153,6 +152,27 @@ bool AudioManager::GetBusSolo(int busId) const {
     }
 
     return it->second->solo;
+}
+
+bool AudioManager::IsLocked(int busId) const {
+    return busId == MasterId || busId == BGMId || busId == SFXId;
+}
+
+int AudioManager::AddBus(const std::string& name, int parent) {
+    if (parent == NoId) {
+        std::cerr << "Add bus failed: parent cannot be NoId." << std::endl;
+        return NoId;
+    }
+
+    int newBusId = m_NextBusId;
+
+    if (!CreateBus(newBusId, name, parent, false, false)) {
+        std::cerr << "Add bus failed: could not create bus." << std::endl;
+        return NoId;
+    }
+
+    m_NextBusId++;
+    return newBusId;
 }
 
 AudioClip* AudioManager::LoadClip(const std::string& filepath) {

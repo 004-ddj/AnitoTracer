@@ -14,6 +14,7 @@
 #include <string>
 #include <memory>
 #include <unordered_map>
+#include <filesystem>
 
 class AudioManager : public gbe::AssetLoader<AudioClip> {
 public:
@@ -57,6 +58,9 @@ public:
     bool GetBusMute(int busId) const;
     void SetBusSolo(int busId, bool solo);
     bool GetBusSolo(int busId) const;
+
+    bool IsLocked(int busId) const;
+    int AddBus(const std::string& name, int parent = MasterId);
 
     // Returns a pointer to the cached clip, or loads it if not present
     AudioClip* LoadClip(const std::string& filepath);
