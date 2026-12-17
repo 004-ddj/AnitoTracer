@@ -16,6 +16,7 @@
 #include "Panels/HierarchyPanel.hpp"
 #include "Panels/UserSettingsPanel.hpp"
 #include "Panels/ProfilerPanel.hpp"
+#include "Panels/AudioMixerPanel.hpp"
 #include "Panels/FileExplorerPanel.hpp"
 #include "Panels/ScriptEditorPanel.hpp"
 #include "Panels/FileOpeners/ScriptFileOpener.hpp"

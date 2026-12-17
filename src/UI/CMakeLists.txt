@@ -25,6 +25,8 @@ set(${CUR_TARGET_NAME}_src
 	Panels/UserSettingsPanel.hpp
 	Panels/ProfilerPanel.cpp
 	Panels/ProfilerPanel.hpp
+	Panels/AudioMixerPanel.cpp
+	Panels/AudioMixerPanel.hpp
 	Panels/FileExplorerPanel.cpp
 	Panels/FileExplorerPanel.hpp
 

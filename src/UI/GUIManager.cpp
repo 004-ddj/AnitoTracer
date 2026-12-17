@@ -149,6 +149,7 @@ void Diligent::GUIManager::InitializeDefaultPanels()
     Diligent::GUIManager::GetInstance().AddPanel(std::make_unique<Diligent::InspectorPanel>(m_pHierarchyPanel, "Inspector"));
     Diligent::GUIManager::GetInstance().AddPanel(std::make_unique<Diligent::UserSettingsPanel>());
     Diligent::GUIManager::GetInstance().AddPanel(std::make_unique<Diligent::ProfilerPanel>(m_pDevice));
+    Diligent::GUIManager::GetInstance().AddPanel(std::make_unique<Diligent::AudioMixerPanel>());
     Diligent::GUIManager::GetInstance().AddPanel(std::move(hierarchyPanel));
 
     auto fileExplorerPanel = std::make_unique<Diligent::FileExplorerPanel>("File Explorer");

@@ -56,6 +56,29 @@ bool AudioManager::CreateBus(int id, const std::string& name, int parent, bool d
     return true;
 }
 
+void AudioManager::ClearCustomBuses() {
+    ClearClips();
+
+    std::vector<int> busIds;
+
+    for (const auto& [id, bus] : m_AudioBuses) {
+        if (id >= FirstCustomBusId && bus)
+            busIds.push_back(id);
+    }
+
+    std::sort(busIds.begin(), busIds.end(), std::greater<int>());
+
+    for (int id : busIds) {
+        auto it = m_AudioBuses.find(id);
+        if (it == m_AudioBuses.end()) continue;
+
+        ma_sound_group_uninit(&it->second->soundGroup);
+        m_AudioBuses.erase(it);
+    }
+
+    m_NextBusId = FirstCustomBusId;
+    RefreshBusVolumes();
+}
 
 ma_sound* AudioManager::FindSound(uint64_t soundID, std::string_view action) {
     if (!GroupsReady(action)) return nullptr;
@@ -173,6 +196,70 @@ int AudioManager::AddBus(const std::string& name, int parent) {
 
     m_NextBusId++;
     return newBusId;
+}
+
+std::vector<AudioManager::CustomBusData> AudioManager::GetCustomBuses() const {
+    std::vector<CustomBusData> buses;
+
+    for (const auto& [id, bus] : m_AudioBuses) {
+        if (!bus || id < FirstCustomBusId) continue;
+
+        CustomBusData data;
+        data.id = bus->id;
+        data.name = bus->name;
+        data.parent = bus->parent;
+        data.volume = bus->volume;
+        data.stream = bus->stream;
+        data.defaultSpatial = bus->defaultSpatial;
+
+        buses.push_back(data);
+    }
+
+    std::sort(buses.begin(), buses.end(), [](const CustomBusData& a, const CustomBusData& b) {
+        return a.id < b.id;
+    });
+
+    return buses;
+}
+
+void AudioManager::ReplaceCustomBuses(const std::vector<CustomBusData>& buses) {
+    ClearCustomBuses();
+
+    std::vector<CustomBusData> sortedBuses = buses; // work on a copy to not modify the original
+
+    std::sort(sortedBuses.begin(), sortedBuses.end(), [](const CustomBusData& a, const CustomBusData& b) {
+        return a.id < b.id;
+    });
+
+    int highestId = FirstCustomBusId - 1;
+
+    for (const auto& bus : sortedBuses) {
+        highestId = std::max(highestId, bus.id);
+
+        if (bus.id < FirstCustomBusId) {
+            std::cerr << "Load bus skipped: invalid custom bus ID: " << bus.id << std::endl;
+            continue;
+        }
+
+        if (m_AudioBuses.find(bus.parent) == m_AudioBuses.end()) {
+            std::cerr << "Load bus skipped: parent bus not found. ID: " << bus.id << ", Parent: " << bus.parent << std::endl;
+            continue;
+        }
+
+        if (!CreateBus(bus.id, bus.name, bus.parent, bus.defaultSpatial, bus.stream)) {
+            std::cerr << "Load bus skipped: failed to create bus. ID: " << bus.id << std::endl;
+            continue;
+        }
+
+        SetBusVolume(bus.id, bus.volume);
+    }
+
+    if (highestId < std::numeric_limits<int>::max()) {
+        m_NextBusId = std::max(FirstCustomBusId, highestId + 1);
+    } else {
+        std::cerr << "Warning: maximum bus ID reached." << std::endl;
+        m_NextBusId = highestId;
+    }
 }
 
 AudioClip* AudioManager::LoadClip(const std::string& filepath) {

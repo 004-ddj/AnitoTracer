@@ -5,6 +5,7 @@
 #include "File/Parser.hpp"
 #include <fstream>
 #include <string>
+#include <vector>
 
 #include "AssetPipeline.hpp"
 #include "FileDialogue.hpp"
@@ -66,6 +67,7 @@ public:
 		currentProjectFile = projectFile;
 		projectEntryScene = projectInfo.entryscene;
 		projectSettings = projectInfo.settings;
+		LoadProjectAudioBuses();
 		AudioManager::GetInstance().ApplyVolumes(projectSettings.audio.master_volume, 
 			projectSettings.audio.bgm_volume, projectSettings.audio.sfx_volume); // Apply saved volumes on load
 		AssetPipeline::IncludeProjectFolder(currentProjectDir);
@@ -135,6 +137,21 @@ public:
 	inline static bool SaveProject() {
 		if (currentProjectFile.empty()) {
 			return true;
+		}
+
+		projectSettings.audio.audio_buses.clear();
+		const auto& customBuses = AudioManager::GetInstance().GetCustomBuses();
+
+		for (const auto& bus : customBuses) {
+			projectSettings.audio.audio_buses.emplace_back();
+			auto& savedBus = projectSettings.audio.audio_buses.back();
+
+			savedBus.id = bus.id;
+			savedBus.name = bus.name;
+			savedBus.parent = bus.parent;
+			savedBus.volume = bus.volume;
+			savedBus.streaming = bus.stream;
+			savedBus.spatialized = bus.defaultSpatial;
 		}
 
 		ProjectInfo projectInfo;
@@ -210,6 +227,7 @@ public:
 		currentProjectFile = path;
 		projectEntryScene = newinfo.entryscene;
 		projectSettings = newinfo.settings;
+		LoadProjectAudioBuses();
 		AudioManager::GetInstance().ApplyVolumes(projectSettings.audio.master_volume, 
 			projectSettings.audio.bgm_volume, projectSettings.audio.sfx_volume); // Apply saved volumes on load
 
@@ -232,6 +250,25 @@ private:
 			return false;
 		}
 		return true;
+	}
+
+	inline static void LoadProjectAudioBuses() {
+		std::vector<AudioManager::CustomBusData> buses;
+
+		for (const auto& savedBus : projectSettings.audio.audio_buses) {
+			AudioManager::CustomBusData bus;
+
+			bus.id = savedBus.id;
+			bus.name = savedBus.name;
+			bus.parent = savedBus.parent;
+			bus.volume = savedBus.volume;
+			bus.stream = savedBus.streaming;
+			bus.defaultSpatial = savedBus.spatialized;
+
+			buses.push_back(bus);
+		}
+
+		AudioManager::GetInstance().ReplaceCustomBuses(buses);
 	}
 
 	inline static void CreateNewSceneNow() {

@@ -2,6 +2,7 @@
 
 #include <array>
 #include <string>
+#include <vector>
 
 struct ProjectLightingSettings
 {
@@ -227,6 +228,16 @@ struct ProjectPhysicsSettings
     std::array<float, 3> gravity{0.0f, -9.81f, 0.0f};
 };
 
+struct ProjectAudioBus
+{
+    int id = -1;
+    std::string name = "";
+    int parent = -1;
+    float volume = 100.0f;
+    bool streaming = false;
+    bool spatialized = false;
+};
+
 struct ProjectAudioSettings
 {
     float master_volume = 100.0f;
@@ -234,6 +245,7 @@ struct ProjectAudioSettings
     float sfx_volume = 100.0f;
     bool show_audio_zone_wireframes = false;
     bool show_audio_reverb_wireframes = false;
+    std::vector<ProjectAudioBus> audio_buses;
 };
 
 // Values of ProjectGISettings::method

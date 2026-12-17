@@ -15,6 +15,8 @@
 #include <memory>
 #include <unordered_map>
 #include <filesystem>
+#include <limits>
+#include <functional>
 
 class AudioManager : public gbe::AssetLoader<AudioClip> {
 public:
@@ -32,6 +34,7 @@ public:
     static constexpr int BGMId = 0;
     static constexpr int SFXId = 1;
     static constexpr int MasterId = 2;
+    static constexpr int FirstCustomBusId = 3;
     static constexpr int NoId = -1;
 
     static_assert(static_cast<int>(AudioGroupType::BGM) == BGMId);
@@ -49,6 +52,16 @@ public:
         ma_sound_group soundGroup;
     };
 
+    struct CustomBusData {
+        int id = -1;
+        std::string name = "";
+        int parent = NoId;
+        float volume = 100.0f;
+        bool stream = false;
+        bool defaultSpatial = false;
+    };
+
+    // Bus functions
     std::vector<std::pair<int, std::string>> GetAudioBuses() const;
     bool GetBusDefaultSpatialization(int busId) const;
 
@@ -61,6 +74,8 @@ public:
 
     bool IsLocked(int busId) const;
     int AddBus(const std::string& name, int parent = MasterId);
+    std::vector<CustomBusData> GetCustomBuses() const;
+    void ReplaceCustomBuses(const std::vector<CustomBusData>& newBuses);
 
     // Returns a pointer to the cached clip, or loads it if not present
     AudioClip* LoadClip(const std::string& filepath);
@@ -241,8 +256,7 @@ private:
     std::unordered_map<uint64_t, uint64_t> m_FadingOutSounds;
     std::vector<MusicEntry> m_MusicStack;
 
-    // modify once working
-    int m_NextBusId = 3;
+    int m_NextBusId = FirstCustomBusId;
     std::unordered_map<int, std::unique_ptr<AudioBus>> m_AudioBuses;
 
     uint64_t m_CurrentSoundID = 0;
@@ -254,6 +268,7 @@ private:
     bool EngineReady(std::string_view action) const;
     bool GroupsReady(std::string_view action) const;
     bool CreateBus(int id, const std::string& name, int parent, bool defaultSpatial, bool stream = false);
+    void ClearCustomBuses();
     ma_sound* FindSound(uint64_t soundID, std::string_view action);
 
     ma_sound_group* GetGroup(AudioGroupType groupType);
