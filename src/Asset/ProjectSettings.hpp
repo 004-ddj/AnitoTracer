@@ -243,6 +243,7 @@ struct ProjectAudioSettings
     float master_volume = 100.0f;
     float bgm_volume = 100.0f;
     float sfx_volume = 100.0f;
+    int next_bus_id = 3;
     bool show_audio_zone_wireframes = false;
     bool show_audio_reverb_wireframes = false;
     std::vector<ProjectAudioBus> audio_buses;

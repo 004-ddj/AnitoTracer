@@ -14,9 +14,6 @@
 #include <string>
 #include <memory>
 #include <unordered_map>
-#include <filesystem>
-#include <limits>
-#include <functional>
 
 class AudioManager : public gbe::AssetLoader<AudioClip> {
 public:
@@ -64,6 +61,8 @@ public:
     // Bus functions
     std::vector<std::pair<int, std::string>> GetAudioBuses() const;
     bool GetBusDefaultSpatialization(int busId) const;
+    int GetNextBusId() const { return m_NextBusId; }
+    void SetNextBusId(int nextBusId) { m_NextBusId = std::max(nextBusId, FirstCustomBusId); }
 
     void SetBusVolume(int busId, float volume);
     float GetBusVolume(int busId) const;
@@ -74,8 +73,10 @@ public:
 
     bool IsLocked(int busId) const;
     int AddBus(const std::string& name, int parent = MasterId);
+    bool RenameBus(int busId, const std::string& newName);
     std::vector<CustomBusData> GetCustomBuses() const;
     void ReplaceCustomBuses(const std::vector<CustomBusData>& newBuses);
+    bool BusNameExists(const std::string& name, int excludeId = NoId) const;
 
     // Returns a pointer to the cached clip, or loads it if not present
     AudioClip* LoadClip(const std::string& filepath);
@@ -201,6 +202,7 @@ private:
         }
     }
     ~AudioManager() { 
+        ClearCustomBuses();
         ClearCache(); 
 
         if (m_SfxReverbInitialized) {
@@ -258,6 +260,7 @@ private:
 
     int m_NextBusId = FirstCustomBusId;
     std::unordered_map<int, std::unique_ptr<AudioBus>> m_AudioBuses;
+    std::unordered_map<uint64_t, int> m_SoundBusMap;
 
     uint64_t m_CurrentSoundID = 0;
     AudioClip* m_CurrentAudioClip = nullptr;
@@ -285,6 +288,8 @@ private:
     static glm::vec3 ConvertHandedness (const glm::vec3& v) { return glm::vec3(v.x, v.y, -v.z); }
 
     void SwitchMusic(AudioClip* newClip, uint64_t fadeLength, float volume);
+
+    void ForgetSound(uint64_t soundID) { m_SoundBusMap.erase(soundID); }
 
     void RemoveFadingSounds();
     void ClearClips();

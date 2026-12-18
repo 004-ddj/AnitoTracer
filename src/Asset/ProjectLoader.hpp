@@ -6,6 +6,7 @@
 #include <fstream>
 #include <string>
 #include <vector>
+#include <algorithm>
 
 #include "AssetPipeline.hpp"
 #include "FileDialogue.hpp"
@@ -139,6 +140,7 @@ public:
 			return true;
 		}
 
+		projectSettings.audio.next_bus_id = AudioManager::GetInstance().GetNextBusId();
 		projectSettings.audio.audio_buses.clear();
 		const auto& customBuses = AudioManager::GetInstance().GetCustomBuses();
 
@@ -254,6 +256,7 @@ private:
 
 	inline static void LoadProjectAudioBuses() {
 		std::vector<AudioManager::CustomBusData> buses;
+		int highestBusId = AudioManager::FirstCustomBusId - 1;
 
 		for (const auto& savedBus : projectSettings.audio.audio_buses) {
 			AudioManager::CustomBusData bus;
@@ -266,9 +269,13 @@ private:
 			bus.defaultSpatial = savedBus.spatialized;
 
 			buses.push_back(bus);
+			highestBusId = std::max(highestBusId, bus.id);
 		}
 
 		AudioManager::GetInstance().ReplaceCustomBuses(buses);
+
+		int nextBusId = std::max(projectSettings.audio.next_bus_id, highestBusId + 1);
+		AudioManager::GetInstance().SetNextBusId(nextBusId);
 	}
 
 	inline static void CreateNewSceneNow() {

@@ -187,6 +187,16 @@ int AudioManager::AddBus(const std::string& name, int parent) {
         return NoId;
     }
 
+    if (name.empty()) {
+        std::cerr << "Add bus failed: name cannot be empty." << std::endl;
+        return NoId;
+    }
+
+    if (BusNameExists(name)) {
+        std::cerr << "Add bus failed: bus name already exists." << std::endl;
+        return NoId;
+    }
+
     int newBusId = m_NextBusId;
 
     if (!CreateBus(newBusId, name, parent, false, false)) {
@@ -196,6 +206,32 @@ int AudioManager::AddBus(const std::string& name, int parent) {
 
     m_NextBusId++;
     return newBusId;
+}
+
+bool AudioManager::RenameBus(int busId, const std::string& newName) {
+    auto it = m_AudioBuses.find(busId);
+    if (it == m_AudioBuses.end()) {
+        std::cerr << "Rename bus failed: audio bus not found. ID: " << busId << std::endl;
+        return false;
+    }
+
+    if (IsLocked(busId)) {
+        std::cerr << "Rename bus failed: cannot rename locked bus. ID: " << busId << std::endl;
+        return false;
+    }
+
+    if (newName.empty()) {
+        std::cerr << "Rename bus failed: new name cannot be empty." << std::endl;
+        return false;
+    }
+
+    if (BusNameExists(newName, busId)) {
+        std::cerr << "Rename bus failed: bus name already exists. Name: " << newName << std::endl;
+        return false;
+    }
+
+    it->second->name = newName;
+    return true;
 }
 
 std::vector<AudioManager::CustomBusData> AudioManager::GetCustomBuses() const {
@@ -260,6 +296,17 @@ void AudioManager::ReplaceCustomBuses(const std::vector<CustomBusData>& buses) {
         std::cerr << "Warning: maximum bus ID reached." << std::endl;
         m_NextBusId = highestId;
     }
+}
+
+bool AudioManager::BusNameExists(const std::string& name, int excludeId) const {
+    for (const auto& [id, bus] : m_AudioBuses) {
+        if (id == excludeId || !bus || bus->name.size() != name.size()) continue;
+
+        if (std::equal(bus->name.begin(), bus->name.end(), name.begin(), [](unsigned char a, unsigned char b) { return std::tolower(a) == std::tolower(b); })) 
+            return true;
+    }
+
+    return false;
 }
 
 AudioClip* AudioManager::LoadClip(const std::string& filepath) {
@@ -416,8 +463,10 @@ uint64_t AudioManager::CreateClip(AudioClip* audioClip, int busId) {
     for (auto it = m_DetachedSounds.begin(); it != m_DetachedSounds.end();) {
         auto sound = m_PlayingSounds.find(*it);
         if (sound == m_PlayingSounds.end()) {
+            ForgetSound(*it);
             it = m_DetachedSounds.erase(it);
         } else if (ma_sound_at_end(sound->second.get())) {
+            ForgetSound(*it);
             m_PlayingSounds.erase(sound);
             it = m_DetachedSounds.erase(it);
         } else {
@@ -455,6 +504,7 @@ uint64_t AudioManager::CreateClip(AudioClip* audioClip, int busId) {
     // Register new sound in the map under a new ID
     uint64_t newID = m_NextSoundID++;
     m_PlayingSounds[newID] = std::unique_ptr<ma_sound, AudioSoundDeleter>(newSound);
+    m_SoundBusMap[newID] = busId;
 
     return newID;
 }
@@ -482,6 +532,7 @@ void AudioManager::StopClip (uint64_t soundID) {
     // Stop playback then remove & destroy sound
     std::cout << "[Audio] StopClip id=" << soundID << std::endl;
     ma_sound_stop(sound);
+    ForgetSound(soundID);
     m_PlayingSounds.erase(soundID);
 }
 
@@ -704,6 +755,7 @@ void AudioManager::RemoveFadingSounds() {
         if (sound == m_PlayingSounds.end()) {
             it = m_FadingOutSounds.erase(it);
         } else if (currentTime >= it->second) {
+            ForgetSound(it->first);
             m_PlayingSounds.erase(sound);
             it = m_FadingOutSounds.erase(it);
         } else {
@@ -733,4 +785,6 @@ void AudioManager::ClearClips() {
 
     m_DetachedSounds.clear();
     m_PlayingSounds.clear();
+
+    m_SoundBusMap.clear();
 }

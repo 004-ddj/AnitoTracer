@@ -1,7 +1,9 @@
 #include "AudioMixerPanel.hpp"
 #include "../../Audio/AudioManager.hpp"
 #include "../../Asset/ProjectLoader.hpp"
+
 #include <imgui.h>
+#include "misc/cpp/imgui_stdlib.h"
 
 namespace Diligent {
 
@@ -15,11 +17,21 @@ namespace Diligent {
     {
         if (!m_IsVisible) return;
 
-        if (ImGui::Begin(m_Name.c_str(), &m_IsVisible)) 
+        if (ImGui::Begin(m_Name.c_str(), &m_IsVisible, ImGuiWindowFlags_HorizontalScrollbar)) 
         {
-            // temp button 21-23
-            if (ImGui::Button("Add Test Bus")) {
-                AudioManager::GetInstance().AddBus("TestBus");
+            if (ImGui::Button("Add Bus")) {
+                std::string newBusName = "New Bus";
+                int suffix = 2;
+                while (AudioManager::GetInstance().BusNameExists(newBusName)) {
+                    newBusName = "New Bus " + std::to_string(suffix++);
+                }
+
+                int parentBusId = AudioManager::MasterId; // master default
+                if (AudioManager::GetInstance().AddBus(newBusName, parentBusId) == AudioManager::NoId) {
+                    std::cerr << "Failed to add new bus." << std::endl;
+                } else {
+                    ProjectLoader::SaveProject();
+                }
             }
 
             DrawBusStrip(AudioManager::MasterId, "Master");
@@ -35,6 +47,8 @@ namespace Diligent {
                 ImGui::SameLine();
                 DrawBusStrip(busId, busName.c_str());
             }
+
+            
         }
 
         ImGui::End();
@@ -44,7 +58,50 @@ namespace Diligent {
     {
         ImGui::BeginGroup();
         ImGui::PushID(busId);
+
         ImGui::TextUnformatted(label);
+
+        static int renameBusId = AudioManager::NoId;
+        static std::string newName;
+        static bool openRenamePopup = false;
+
+        if(ImGui::BeginPopupContextItem("Bus Options")) {
+            bool locked = AudioManager::GetInstance().IsLocked(busId);
+
+            if (ImGui::MenuItem("Rename", nullptr, false, !locked)) {
+                renameBusId = busId;
+                newName = label;
+                openRenamePopup = true;
+                ImGui::CloseCurrentPopup();
+            }
+
+            ImGui::EndPopup();
+        }
+        
+        if (renameBusId == busId && openRenamePopup) {
+            ImGui::OpenPopup("Rename Bus");
+            openRenamePopup = false;
+        }
+
+        if (renameBusId == busId) {
+            if (ImGui::BeginPopup("Rename Bus")) {
+                if (ImGui::InputText("Enter New Name", &newName, ImGuiInputTextFlags_EnterReturnsTrue)) {
+                    if (AudioManager::GetInstance().RenameBus(busId, newName)) ProjectLoader::SaveProject();
+                    
+                    renameBusId = AudioManager::NoId;
+                    ImGui::CloseCurrentPopup();
+                }
+
+                if (ImGui::Button("Cancel")) {
+                    renameBusId = AudioManager::NoId;
+                    ImGui::CloseCurrentPopup();
+                }
+
+                ImGui::EndPopup();
+            } else if (!openRenamePopup) {
+                renameBusId = AudioManager::NoId;
+            }
+        }
 
         float volume = AudioManager::GetInstance().GetBusVolume(busId);
         if (ImGui::VSliderFloat("##volume", ImVec2(28, 130), &volume, AudioManager::MinVolume, AudioManager::MaxVolume, "%.0f%%", ImGuiSliderFlags_AlwaysClamp))
